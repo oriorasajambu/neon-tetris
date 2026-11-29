@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { GAME_STATES, LOCK_DELAY_FRAMES, MAX_LOCK_RESETS } from '../js/constants.js';
 import { GameEngine } from '../js/engine.js';
+import { ReplayPlayer, REPLAY_VERSION } from '../js/replay.js';
 
 function clearGrid(engine) {
     for (const row of engine.board.grid) row.fill(0);
@@ -78,4 +79,27 @@ export function runTuckTests() {
     assert.equal(e2.lockResets, 0);
     assert.equal(e2.move(1), true);
     assert.ok(e2.activePiece);
+
+    // 3. Pre-v3 replays keep the old lock rules so recorded inputs hit the same pieces.
+    const legacyData = { version: 2, seed: 4242, mode: 'marathon', tuning: {}, inputs: [] };
+    const legacy = new GameEngine();
+    const legacyPlayer = new ReplayPlayer(legacy, legacyData);
+    legacyPlayer.start();
+    assert.equal(legacy.legacyLockRules, true, 'v2 replay must run with legacy lock rules');
+    const firstPiece = legacy.activePiece;
+    let groundedWhileActive = false;
+    for (let i = 0; i < 3000 && legacy.activePiece === firstPiece; i++) {
+        legacyPlayer.step();
+        if (legacy.activePiece === firstPiece && legacy.isGrounded) groundedWhileActive = true;
+    }
+    assert.notEqual(legacy.activePiece, firstPiece, 'legacy piece should have locked');
+    assert.equal(groundedWhileActive, false, 'legacy rules lock a slow piece on first ground contact');
+
+    const current = new GameEngine();
+    new ReplayPlayer(current, { version: REPLAY_VERSION, seed: 4242, inputs: [] }).start();
+    assert.equal(current.legacyLockRules, false);
+
+    // A normal game after watching an old replay must not inherit legacy rules
+    legacy.startNewGame(1);
+    assert.equal(legacy.legacyLockRules, false);
 }

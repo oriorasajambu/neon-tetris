@@ -21,6 +21,9 @@ import { PRNG } from './rng.js';
 import { Board } from './board.js';
 import { Tetromino, BagRandomizer } from './pieces.js';
 
+// Old spawn-based lock cap, kept only so pre-v3 replays and ghosts play back identically.
+const LEGACY_PIECE_LIFETIME_FRAMES = 300;
+
 /**
  * Evaluates whether a locked T-piece qualifies as a T-Spin or T-Spin Mini.
  * @returns {'none' | 'mini' | 'full'}
@@ -194,6 +197,9 @@ export class GameEngine {
         if (typeof options.sdf === 'number') this.sdf = options.sdf;
         if (typeof options.areFrames === 'number') this.areFrames = options.areFrames;
         if (typeof options.lineClearFrames === 'number') this.lineClearFrames = options.lineClearFrames;
+        // Pre-v3 replays were recorded with the old lock rules; reproduce them exactly on playback.
+        this.legacyLockRules = options.legacyLockRules === true;
+        this.pieceLifetime = 0;
 
         this.prng = new PRNG(this.seed);
         this.garbagePrng = new PRNG((this.seed ^ 0x9e3779b9) >>> 0 || 1);
@@ -365,6 +371,7 @@ export class GameEngine {
         this.lockTimer = 0;
         this.lockResets = 0;
         this.lowestBlockY = Infinity;
+        this.pieceLifetime = 0;
         this.refreshLowestRow();
         this.isGrounded = !this.board.isValidPosition(piece.getBlocks(), piece.x, piece.y - 1);
 
@@ -480,6 +487,8 @@ export class GameEngine {
             return;
         }
 
+        this.pieceLifetime++;
+
         // Gravity calculation with configurable Soft Drop Factor (SDF)
         const baseGravity = getGravity(this.level);
         let effectiveGravity = baseGravity;
@@ -510,7 +519,13 @@ export class GameEngine {
             this.lockTimer++;
             // No spawn-based lifetime cap: a slow piece that took 20s to fall still gets the
             // full lock delay. Stalling is bounded by MAX_LOCK_RESETS per new lowest row.
-            if (this.lockTimer >= LOCK_DELAY_FRAMES || this.lockResets >= MAX_LOCK_RESETS) {
+            const legacyExpired =
+                this.legacyLockRules && this.pieceLifetime >= LEGACY_PIECE_LIFETIME_FRAMES;
+            if (
+                this.lockTimer >= LOCK_DELAY_FRAMES ||
+                this.lockResets >= MAX_LOCK_RESETS ||
+                legacyExpired
+            ) {
                 this.lockActivePiece();
             }
         }
@@ -538,7 +553,7 @@ export class GameEngine {
      */
     refreshLowestRow() {
         const piece = this.activePiece;
-        if (!piece) return;
+        if (!piece || this.legacyLockRules) return;
         let minY = Infinity;
         for (const [, ly] of piece.getBlocks()) {
             if (piece.y + ly < minY) minY = piece.y + ly;
