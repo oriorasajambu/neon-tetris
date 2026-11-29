@@ -465,6 +465,27 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = storage.loadReplay(slot);
             if (!data) return;
             startNewGame({ ghostData: data });
+        },
+        onOpenModal: () => {
+            if (replayPlayer) {
+                replayPlayer.paused = true;
+                ui.hud.replayToggleBtn.textContent = 'Play';
+                return null;
+            }
+            if (
+                engine.state === GAME_STATES.PLAYING ||
+                engine.state === GAME_STATES.LINE_CLEARING ||
+                engine.state === GAME_STATES.COUNTDOWN
+            ) {
+                input.resetHeld();
+                engine.state = GAME_STATES.PAUSED;
+                stopLoop();
+                audio.stopMusic();
+                return 'pause';
+            }
+            if (engine.state === GAME_STATES.PAUSED) return 'pause';
+            if (engine.state === GAME_STATES.GAME_OVER || engine.state === GAME_STATES.VICTORY) return 'gameOver';
+            return 'menu';
         }
     });
 
