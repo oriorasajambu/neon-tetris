@@ -2,7 +2,6 @@ import {
     FRAME_DURATION,
     LOCK_DELAY_FRAMES,
     MAX_LOCK_RESETS,
-    MAX_PIECE_LIFETIME_FRAMES,
     LINE_CLEAR_DURATION_FRAMES,
     GAME_STATES,
     GAME_MODES,
@@ -169,7 +168,7 @@ export class GameEngine {
 
         this.lockTimer = 0;
         this.lockResets = 0;
-        this.pieceLifetime = 0;
+        this.lowestBlockY = Infinity;
         this.isGrounded = false;
 
         this.pendingClearRows = [];
@@ -224,7 +223,7 @@ export class GameEngine {
         this.softDropping = false;
         this.lockTimer = 0;
         this.lockResets = 0;
-        this.pieceLifetime = 0;
+        this.lowestBlockY = Infinity;
         this.isGrounded = false;
         this.pendingClearRows = [];
         this.lineClearTimer = 0;
@@ -365,7 +364,8 @@ export class GameEngine {
         this.gravityAccumulator = 0;
         this.lockTimer = 0;
         this.lockResets = 0;
-        this.pieceLifetime = 0;
+        this.lowestBlockY = Infinity;
+        this.refreshLowestRow();
         this.isGrounded = !this.board.isValidPosition(piece.getBlocks(), piece.x, piece.y - 1);
 
         // Immediate 20G drop if level >= 15
@@ -480,8 +480,6 @@ export class GameEngine {
             return;
         }
 
-        this.pieceLifetime++;
-
         // Gravity calculation with configurable Soft Drop Factor (SDF)
         const baseGravity = getGravity(this.level);
         let effectiveGravity = baseGravity;
@@ -510,11 +508,9 @@ export class GameEngine {
 
         if (this.isGrounded) {
             this.lockTimer++;
-            if (
-                this.lockTimer >= LOCK_DELAY_FRAMES ||
-                this.lockResets >= MAX_LOCK_RESETS ||
-                this.pieceLifetime >= MAX_PIECE_LIFETIME_FRAMES
-            ) {
+            // No spawn-based lifetime cap: a slow piece that took 20s to fall still gets the
+            // full lock delay. Stalling is bounded by MAX_LOCK_RESETS per new lowest row.
+            if (this.lockTimer >= LOCK_DELAY_FRAMES || this.lockResets >= MAX_LOCK_RESETS) {
                 this.lockActivePiece();
             }
         }
@@ -532,7 +528,26 @@ export class GameEngine {
             this.activePiece.lastMoveWasRotation = false;
             dropped++;
         }
+        if (dropped > 0) this.refreshLowestRow();
         return dropped;
+    }
+
+    /**
+     * Guideline step-reset: reaching a new lowest block row restores the full lock delay
+     * and the move/rotate reset budget. lowestBlockY only decreases, so stalling stays finite.
+     */
+    refreshLowestRow() {
+        const piece = this.activePiece;
+        if (!piece) return;
+        let minY = Infinity;
+        for (const [, ly] of piece.getBlocks()) {
+            if (piece.y + ly < minY) minY = piece.y + ly;
+        }
+        if (minY < this.lowestBlockY) {
+            this.lowestBlockY = minY;
+            this.lockTimer = 0;
+            this.lockResets = 0;
+        }
     }
 
     resetLockDelayIfGrounded() {
@@ -590,6 +605,7 @@ export class GameEngine {
                 piece.lastMoveWasRotation = true;
                 piece.lastKickIndex = i;
                 this.resetLockDelayIfGrounded();
+                this.refreshLowestRow();
                 this.emit('sound', 'rotate');
                 return true;
             }
