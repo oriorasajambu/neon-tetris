@@ -14,6 +14,19 @@ export const MAX_LOCK_RESETS = 15;
 export const MAX_PIECE_LIFETIME_FRAMES = 300; // 5 seconds hard cap at 60 fps
 export const LINE_CLEAR_DURATION_FRAMES = 24; // ~400 ms total animation
 
+// Line-clear spark tuning: short-lived, capped, pushed outward/downward so the
+// ghost piece and spawn zone stay readable. Times are in seconds.
+export const PARTICLE_CONFIG = {
+    MAX_PARTICLES: 72,
+    SPARKS_PER_CLEAR: [0, 10, 16, 22, 28], // total sparks, indexed by lines cleared
+    MIN_LIFE: 0.2,
+    MAX_LIFE: 0.34,
+    MAX_ALPHA: 0.75,
+    DRAG: 0.88,    // per-60fps-frame velocity multiplier
+    GRAVITY: 260,  // px/s^2 downward
+    MAX_DT: 0.05
+};
+
 export const PIECE_TYPES = ['I', 'O', 'T', 'S', 'Z', 'J', 'L'];
 
 export const PIECE_IDS = {
