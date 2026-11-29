@@ -1,7 +1,11 @@
 import { ACTIONS, GAME_STATES, GAME_MODES } from './constants.js';
 
+// Bump when engine rules change in a way that alters simulation of recorded inputs.
+export const REPLAY_VERSION = 3;
+
 /**
- * Records [frameNumber, actionId] tuples for deterministic replay playback (v2).
+ * Records [frameNumber, actionId] tuples for deterministic replay playback (v3).
+ * v3: lock delay refreshes on new lowest row; no spawn-based lifetime cap.
  */
 export class ReplayRecorder {
     constructor(seed, metadata = {}) {
@@ -17,7 +21,7 @@ export class ReplayRecorder {
 
     serialize({ finalScore = 0, lines = 0, timeMs = 0 } = {}) {
         return {
-            version: 2,
+            version: REPLAY_VERSION,
             mode: this.mode,
             seed: this.seed,
             tuning: this.tuning,
@@ -72,6 +76,8 @@ export class ReplayPlayer {
         this.engine = engine;
         this.replayData = replayData;
         this.isLegacyV1 = !replayData.version || replayData.version === 1;
+        // v1/v2 were recorded with the old lock rules (spawn-based lifetime cap, no step-reset)
+        this.legacyLockRules = !replayData.version || replayData.version < 3;
         this.inputIndex = 0;
         this.speed = 1;
         this.paused = false;
@@ -86,7 +92,8 @@ export class ReplayPlayer {
         this.engine.replayMode = true;
         this.engine.startNewGame(this.replayData.seed, {
             mode: this.replayData.mode || GAME_MODES.MARATHON,
-            ...(this.replayData.tuning || {})
+            ...(this.replayData.tuning || {}),
+            legacyLockRules: this.legacyLockRules
         });
         this.engine.state = GAME_STATES.PLAYING;
     }
