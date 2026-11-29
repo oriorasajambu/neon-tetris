@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { GAME_STATES, LOCK_DELAY_FRAMES, MAX_LOCK_RESETS } from '../js/constants.js';
+import { ACTIONS, GAME_STATES, LOCK_DELAY_FRAMES, MAX_LOCK_RESETS } from '../js/constants.js';
+import { InputHandler } from '../js/input.js';
 import { GameEngine } from '../js/engine.js';
 import { ReplayPlayer, REPLAY_VERSION } from '../js/replay.js';
 
@@ -102,4 +103,14 @@ export function runTuckTests() {
     // A normal game after watching an old replay must not inherit legacy rules
     legacy.startNewGame(1);
     assert.equal(legacy.legacyLockRules, false);
+}
+
+export function runInputResetTests() {
+    // Pausing / opening a modal calls resetHeld(); it must release soft drop, never press it.
+    const actions = [];
+    const input = new InputHandler({ keybindings: {}, onAction: (id) => actions.push(id) });
+    input.heldDirections.softDrop = true;
+    input.resetHeld();
+    assert.deepEqual(actions, [ACTIONS.SOFT_DROP_END]);
+    assert.equal(input.heldDirections.softDrop, false);
 }
