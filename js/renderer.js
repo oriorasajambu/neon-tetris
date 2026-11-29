@@ -32,6 +32,7 @@ export class Renderer {
         this.particles = new ParticleSystem();
         this.hardDropTrails = [];
         this.burstSpawnedForClear = false;
+        this.lastTimestamp = 0;
 
         this.resize(this.cellSize);
         this.initPatterns();
@@ -247,6 +248,10 @@ export class Renderer {
         const h = VISIBLE_ROWS * this.cellSize;
         ctx.clearRect(0, 0, w, h);
 
+        // Per-renderer dt (seconds); first frame or resume after pause is clamped inside update()
+        const dt = this.lastTimestamp ? (timestamp - this.lastTimestamp) / 1000 : 0;
+        this.lastTimestamp = timestamp;
+
         // Danger vignette when stack height >= 16
         const stackHeight = engine.board.getStackHeight();
         if (
@@ -285,6 +290,51 @@ export class Renderer {
                 this.hardDropTrails.splice(i, 1);
             }
         }
+
+        // Line clear flash: smooth fade (no strobe, no shadowBlur) over the first 40% of the clear
+        if (engine.state === GAME_STATES.LINE_CLEARING && engine.pendingClearRows.length > 0) {
+            const totalClear = Math.max(1, engine.lineClearFrames);
+            const progress = engine.lineClearTimer / totalClear;
+
+            // Sparks fire once, at the start of the clear, while the row colors still exist
+            if (!this.burstSpawnedForClear) {
+                this.burstSpawnedForClear = true;
+                const rows = [];
+                for (const row of engine.pendingClearRows) {
+                    if (row >= VISIBLE_ROWS) continue;
+                    const colors = [];
+                    for (let x = 0; x < COLS; x++) {
+                        const type = ID_TO_PIECE[engine.board.grid[row][x]] || 'I';
+                        colors.push(this.getPieceColor(type));
+                    }
+                    rows.push({ y: (VISIBLE_ROWS - 1 - row) * this.cellSize, colors });
+                }
+                this.particles.spawnLineClear(rows, COLS, this.cellSize);
+            }
+
+            if (progress < 0.4) {
+                const t = 1 - progress / 0.4;
+                ctx.save();
+                for (const row of engine.pendingClearRows) {
+                    if (row >= VISIBLE_ROWS) continue;
+                    const py = (VISIBLE_ROWS - 1 - row) * this.cellSize;
+                    ctx.globalAlpha = 0.85 * t;
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, py, w, this.cellSize);
+                    ctx.globalAlpha = 0.5 * t;
+                    ctx.fillStyle = this.theme.accent;
+                    ctx.fillRect(0, py - 1, w, 2);
+                    ctx.fillRect(0, py + this.cellSize - 1, w, 2);
+                }
+                ctx.restore();
+            }
+        } else {
+            this.burstSpawnedForClear = false;
+        }
+
+        // Effects draw BELOW the ghost and active piece so the landing preview is never hidden
+        this.particles.update(dt);
+        this.particles.render(ctx, w, h);
 
         // Ghost & Active Piece
         if (
@@ -335,45 +385,6 @@ export class Renderer {
             }
         }
 
-        // Line clear flash animation
-        if (engine.state === GAME_STATES.LINE_CLEARING && engine.pendingClearRows.length > 0) {
-            const totalClear = Math.max(1, engine.lineClearFrames);
-            const progress = engine.lineClearTimer / totalClear;
-            if (progress < 0.4) {
-                // Flash white
-                const flashAlpha = 0.6 + 0.4 * Math.sin(progress * Math.PI * 10);
-                for (const row of engine.pendingClearRows) {
-                    if (row >= VISIBLE_ROWS) continue;
-                    const py = (VISIBLE_ROWS - 1 - row) * this.cellSize;
-                    ctx.save();
-                    ctx.globalAlpha = flashAlpha;
-                    ctx.fillStyle = '#ffffff';
-                    ctx.shadowColor = this.theme.accent;
-                    ctx.shadowBlur = 16;
-                    ctx.fillRect(0, py, w, this.cellSize);
-                    ctx.restore();
-                }
-                this.burstSpawnedForClear = false;
-            } else if (!this.burstSpawnedForClear) {
-                this.burstSpawnedForClear = true;
-                for (const row of engine.pendingClearRows) {
-                    if (row >= VISIBLE_ROWS) continue;
-                    const py = (VISIBLE_ROWS - 1 - row) * this.cellSize;
-                    const rowColors = [];
-                    for (let x = 0; x < COLS; x++) {
-                        const id = engine.board.grid[row][x];
-                        const type = ID_TO_PIECE[id] || 'I';
-                        rowColors.push(this.getPieceColor(type));
-                    }
-                    this.particles.spawnRowBurst(py, COLS, this.cellSize, rowColors);
-                }
-            }
-        } else {
-            this.burstSpawnedForClear = false;
-        }
-
-        this.particles.update();
-        this.particles.render(ctx, w, h);
     }
 
     /**
