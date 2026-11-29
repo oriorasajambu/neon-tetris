@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { ACTIONS } from '../js/constants.js';
 import { GameEngine } from '../js/engine.js';
-import { ReplayRecorder, ReplayPlayer } from '../js/replay.js';
+import { ReplayRecorder, ReplayPlayer, REPLAY_VERSION } from '../js/replay.js';
 
 export function runReplayTests() {
     const seed = 424242;
@@ -80,7 +80,7 @@ export function runReplayTests() {
     }
 
     const savedV2 = rec2.serialize({ finalScore: e3.score, lines: e3.lines });
-    assert.equal(savedV2.version, 2);
+    assert.equal(savedV2.version, REPLAY_VERSION);
 
     const e4 = new GameEngine();
     const player2 = new ReplayPlayer(e4, savedV2);

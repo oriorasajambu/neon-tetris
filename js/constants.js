@@ -11,7 +11,6 @@ export const TOTAL_ROWS = VISIBLE_ROWS + BUFFER_ROWS;
 export const FRAME_DURATION = 1000 / 60; // 16.6667 ms logical frame
 export const LOCK_DELAY_FRAMES = 30;     // 500 ms at 60 fps
 export const MAX_LOCK_RESETS = 15;
-export const MAX_PIECE_LIFETIME_FRAMES = 300; // 5 seconds hard cap at 60 fps
 export const LINE_CLEAR_DURATION_FRAMES = 24; // ~400 ms total animation
 
 // Line-clear spark tuning: short-lived, capped, pushed outward/downward so the

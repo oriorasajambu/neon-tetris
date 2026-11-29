@@ -2,7 +2,6 @@ import {
     FRAME_DURATION,
     LOCK_DELAY_FRAMES,
     MAX_LOCK_RESETS,
-    MAX_PIECE_LIFETIME_FRAMES,
     LINE_CLEAR_DURATION_FRAMES,
     GAME_STATES,
     GAME_MODES,
@@ -21,6 +20,9 @@ import {
 import { PRNG } from './rng.js';
 import { Board } from './board.js';
 import { Tetromino, BagRandomizer } from './pieces.js';
+
+// Old spawn-based lock cap, kept only so pre-v3 replays and ghosts play back identically.
+const LEGACY_PIECE_LIFETIME_FRAMES = 300;
 
 /**
  * Evaluates whether a locked T-piece qualifies as a T-Spin or T-Spin Mini.
@@ -169,7 +171,7 @@ export class GameEngine {
 
         this.lockTimer = 0;
         this.lockResets = 0;
-        this.pieceLifetime = 0;
+        this.lowestBlockY = Infinity;
         this.isGrounded = false;
 
         this.pendingClearRows = [];
@@ -195,6 +197,9 @@ export class GameEngine {
         if (typeof options.sdf === 'number') this.sdf = options.sdf;
         if (typeof options.areFrames === 'number') this.areFrames = options.areFrames;
         if (typeof options.lineClearFrames === 'number') this.lineClearFrames = options.lineClearFrames;
+        // Pre-v3 replays were recorded with the old lock rules; reproduce them exactly on playback.
+        this.legacyLockRules = options.legacyLockRules === true;
+        this.pieceLifetime = 0;
 
         this.prng = new PRNG(this.seed);
         this.garbagePrng = new PRNG((this.seed ^ 0x9e3779b9) >>> 0 || 1);
@@ -224,7 +229,7 @@ export class GameEngine {
         this.softDropping = false;
         this.lockTimer = 0;
         this.lockResets = 0;
-        this.pieceLifetime = 0;
+        this.lowestBlockY = Infinity;
         this.isGrounded = false;
         this.pendingClearRows = [];
         this.lineClearTimer = 0;
@@ -365,7 +370,9 @@ export class GameEngine {
         this.gravityAccumulator = 0;
         this.lockTimer = 0;
         this.lockResets = 0;
+        this.lowestBlockY = Infinity;
         this.pieceLifetime = 0;
+        this.refreshLowestRow();
         this.isGrounded = !this.board.isValidPosition(piece.getBlocks(), piece.x, piece.y - 1);
 
         // Immediate 20G drop if level >= 15
@@ -510,10 +517,14 @@ export class GameEngine {
 
         if (this.isGrounded) {
             this.lockTimer++;
+            // No spawn-based lifetime cap: a slow piece that took 20s to fall still gets the
+            // full lock delay. Stalling is bounded by MAX_LOCK_RESETS per new lowest row.
+            const legacyExpired =
+                this.legacyLockRules && this.pieceLifetime >= LEGACY_PIECE_LIFETIME_FRAMES;
             if (
                 this.lockTimer >= LOCK_DELAY_FRAMES ||
                 this.lockResets >= MAX_LOCK_RESETS ||
-                this.pieceLifetime >= MAX_PIECE_LIFETIME_FRAMES
+                legacyExpired
             ) {
                 this.lockActivePiece();
             }
@@ -532,7 +543,26 @@ export class GameEngine {
             this.activePiece.lastMoveWasRotation = false;
             dropped++;
         }
+        if (dropped > 0) this.refreshLowestRow();
         return dropped;
+    }
+
+    /**
+     * Guideline step-reset: reaching a new lowest block row restores the full lock delay
+     * and the move/rotate reset budget. lowestBlockY only decreases, so stalling stays finite.
+     */
+    refreshLowestRow() {
+        const piece = this.activePiece;
+        if (!piece || this.legacyLockRules) return;
+        let minY = Infinity;
+        for (const [, ly] of piece.getBlocks()) {
+            if (piece.y + ly < minY) minY = piece.y + ly;
+        }
+        if (minY < this.lowestBlockY) {
+            this.lowestBlockY = minY;
+            this.lockTimer = 0;
+            this.lockResets = 0;
+        }
     }
 
     resetLockDelayIfGrounded() {
@@ -590,6 +620,7 @@ export class GameEngine {
                 piece.lastMoveWasRotation = true;
                 piece.lastKickIndex = i;
                 this.resetLockDelayIfGrounded();
+                this.refreshLowestRow();
                 this.emit('sound', 'rotate');
                 return true;
             }

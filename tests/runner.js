@@ -5,6 +5,7 @@ import { runRngTests } from './rng.test.js';
 import { runReplayTests } from './replay.test.js';
 import { runCompetitiveTests } from './competitive.test.js';
 import { runGarbageAndAiTests } from './garbage-ai.test.js';
+import { runTuckTests } from './tuck.test.js';
 
 const suites = [
     ['Board', runBoardTests],
@@ -13,7 +14,8 @@ const suites = [
     ['PRNG Determinism', runRngTests],
     ['Replay Determinism', runReplayTests],
     ['Competitive Modes & Mechanics', runCompetitiveTests],
-    ['Garbage & AI Core', runGarbageAndAiTests]
+    ['Garbage & AI Core', runGarbageAndAiTests],
+    ['Tucks & Lock Delay', runTuckTests]
 ];
 
 let failed = 0;
