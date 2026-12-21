@@ -215,6 +215,7 @@ export class InputHandler {
         this.activeHorizDir = null;
         this.dasTimer = 0;
         this.arrTimer = 0;
-        this.onAction(ACTIONS.SOFT_DROP, false);
+        // Release (not press) soft drop so pausing never injects a drop or a replay input
+        this.onAction(ACTIONS.SOFT_DROP_END);
     }
 }

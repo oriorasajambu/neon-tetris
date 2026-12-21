@@ -57,11 +57,11 @@ export function formatTimeMs(ms) {
 }
 
 export class UIManager {
-    constructor({ storage, input, audio, onStartGame, onResume, onRestart, onQuitToMenu, onSettingsChanged, onWatchReplay, onRaceGhost }) {
+    constructor({ storage, input, audio, onStartGame, onResume, onRestart, onQuitToMenu, onSettingsChanged, onWatchReplay, onRaceGhost, onOpenModal }) {
         this.storage = storage;
         this.input = input;
         this.audio = audio;
-        this.callbacks = { onStartGame, onResume, onRestart, onQuitToMenu, onSettingsChanged, onWatchReplay, onRaceGhost };
+        this.callbacks = { onStartGame, onResume, onRestart, onQuitToMenu, onSettingsChanged, onWatchReplay, onRaceGhost, onOpenModal };
         this.returnOverlay = 'menu';
         this.selectedMode = 'marathon';
         this.selectedAiTier = 'rival';
@@ -172,30 +172,35 @@ export class UIManager {
         document.getElementById('btn-open-settings').addEventListener('click', () => {
             this.audio.init();
             this.audio.play('menuSelect');
-            this.openSettings('menu');
+            const ret = this.callbacks.onOpenModal ? this.callbacks.onOpenModal() : 'menu';
+            this.openSettings(ret);
         });
 
         document.getElementById('btn-open-stats').addEventListener('click', () => {
             this.audio.init();
             this.audio.play('menuSelect');
-            this.openStats();
+            const ret = this.callbacks.onOpenModal ? this.callbacks.onOpenModal() : 'menu';
+            this.openStats(ret);
         });
 
         document.getElementById('btn-settings-back').addEventListener('click', () => {
             this.input.cancelListening();
             this.audio.play('menuSelect');
-            this.showOverlay(this.returnOverlay);
+            if (this.returnOverlay) this.showOverlay(this.returnOverlay);
+            else this.hideAllOverlays();
         });
 
         document.getElementById('btn-stats-back').addEventListener('click', () => {
             this.audio.play('menuSelect');
-            this.showOverlay(this.returnOverlay || 'menu');
+            if (this.returnOverlay) this.showOverlay(this.returnOverlay);
+            else this.hideAllOverlays();
         });
 
         this.hud.modalBackdrop.addEventListener('click', (e) => {
             if (e.target === this.hud.modalBackdrop) {
                 this.input.cancelListening();
-                this.showOverlay(this.returnOverlay || 'menu');
+                if (this.returnOverlay) this.showOverlay(this.returnOverlay);
+                else this.hideAllOverlays();
             }
         });
 
@@ -410,6 +415,9 @@ export class UIManager {
         } else if (mode === 'vs_ai') {
             pbText = `${records.vsAiWins} Wins`;
             paceText = engine ? `${engine.attackSent} ATK` : '--';
+        } else if (mode === 'zen') {
+            pbText = 'PRACTICE';
+            paceText = engine ? `${engine.lines}L • ${engine.tSpinCount}T` : '--';
         } else {
             pbText = marathonPb > 0 ? marathonPb.toLocaleString() : '--';
             if (engine && marathonPb > 0) {
@@ -514,7 +522,8 @@ export class UIManager {
         }
     }
 
-    openStats() {
+    openStats(returnTo = 'menu') {
+        this.returnOverlay = returnTo;
         const stats = this.storage.loadStats();
         const records = this.storage.loadModeRecords();
         const scores = this.storage.loadHighScores();
