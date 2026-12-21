@@ -33,4 +33,4 @@ New test files must be imported and added to the `suites` list in `tests/runner.
 
 Branch names must be `feature|bug|chore|docs|refactor|hotfix/<lowercase-kebab>`. Allowed PR flows (enforced by the `branch-validation` check): working branches → `rc` (or `dev` if it exists); `dev` → `rc`; `rc` → `main`; `hotfix/*` → `rc` or `main`. Opening a feature/bug PR against `main` fails CI.
 
-CI (`.github/workflows/ci.yml`, Node 22) runs `npm ci`, lint, tests and static-site checks for code changes; docs-only changes skip them. Merges to `main` deploy to GitHub Pages.
+CI (`.github/workflows/ci.yml`, Node 22) runs `npm ci`, lint, tests and static-site checks for code changes; docs-only changes skip them. Merges to `main` deploy to Firebase Hosting (GCP) via the `deploy-firebase` job: CI copies the site into `_site/` (the `public` dir in `firebase.json`), authenticates with Workload Identity Federation (repo variables `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER`, optional `SITE_URL`), and runs `firebase-tools deploy --only hosting`. New top-level runtime assets must be added to the "Prepare site artifact" copy step.

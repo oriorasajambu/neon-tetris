@@ -58,8 +58,16 @@ hotfix/fix-release-crash
 
 Use `rc` as the release candidate branch. Feature, bug, chore, docs, and refactor branches target `rc` (or `dev` if that optional integration branch is created); `dev` promotes only to `rc`; and `rc` promotes to `main`. Hotfix branches may target `rc` or `main`. Direct pushes to protected release branches are not part of the release flow.
 
-## GitHub Pages Deployment
+## Deployment (Firebase Hosting on GCP)
 
 The GitHub Actions workflow validates branch names and pull request targets, then runs ESLint, the Node.js test suite, and static-site packaging checks for code/config changes. Markdown, `docs/**`, and `LICENSE`-only changes skip the heavy checks while still producing the required successful status. Merge queues are supported on `rc` and `main`.
 
-Code/config changes deploy the static app assets to GitHub Pages only after the required checks pass on `main`. Docs-only merges do not redeploy the unchanged site. GitHub Pages must be configured to use GitHub Actions.
+Code/config changes deploy the static app assets to Firebase Hosting only after the required checks pass on `main`. Docs-only merges do not redeploy the unchanged site. Hosting config (cache and security headers) lives in `firebase.json`.
+
+The deploy job authenticates to GCP with Workload Identity Federation (no stored keys) and needs these repository variables:
+
+- `GCP_PROJECT_ID`: the Firebase/GCP project ID
+- `GCP_WIF_PROVIDER`: `projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`
+- `SITE_URL` (optional): the custom domain shown on the `production` environment
+
+The service account `github-deployer@<project>.iam.gserviceaccount.com` needs `roles/firebasehosting.admin`. The custom domain is connected in Firebase console → Hosting → Add custom domain.
